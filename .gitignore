@@ -52,3 +52,21 @@ Thumbs.db
 !/Data/oasis2_pipeline/README.md
 !/Data/oasis2_pipeline/requirements.txt
 !/Data/oasis2_pipeline/.gitignore
+# Local MRI data and generated experiments
+Data_small/
+Data_small_136/
+alzheimer_results.zip
+
+# Medical imaging and generated model files
+*.npy
+*.nii
+*.nii.gz
+*.hdr
+*.img
+*.pt
+*.pth
+*.ckpt
+
+# Temporary backups
+*.bak
+*.before_136.bak
