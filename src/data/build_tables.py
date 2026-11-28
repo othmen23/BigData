@@ -21,17 +21,24 @@ import pandas as pd
 
 ap = argparse.ArgumentParser()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-ap.add_argument("--data", default=PROJECT_ROOT / "Data_small", type=Path)
+ap.add_argument("--data", default=PROJECT_ROOT / "Data_small_136", type=Path)
+ap.add_argument("--clinical-data", default=PROJECT_ROOT / "Data_small", type=Path)
 ap.add_argument("--horizon-months", type=float, default=36)
 ap.add_argument("--censor-slack-days", type=int, default=90)
 a = ap.parse_args()
 
 D = Path(a.data)
-T = D / "ADNI_Tables"
+T = Path(a.clinical_data) / "ADNI_Tables"
 OUT = D / "tables"; OUT.mkdir(exist_ok=True)
 H = pd.Timedelta(days=a.horizon_months * 30.44)
 SLACK = pd.Timedelta(days=a.censor_slack_days)
 report = []
+
+# --- preprocessed MRI index (136 x 136 x 136)
+idx = pd.read_csv(D / "preprocessed" / "index.csv")
+idx["image_path"] = idx["npy"].map(lambda p: str((D / p).resolve()))
+adni_images = idx[idx.cohort == "adni"].set_index("id")["image_path"]
+oasis_images = idx[idx.cohort == "oasis2"].set_index("id")["image_path"]
 
 
 def say(*x):
@@ -162,6 +169,10 @@ man = pd.read_csv(D / "manifest_adni.csv")
 scans = man[["PTID", "date", "stratum", "subset_path"]].rename(columns={"subset_path": "image_path"})
 scans["scan_date"] = pd.to_datetime(scans.date)
 scans = scans.drop(columns="date").sort_values(["PTID", "scan_date"]).reset_index(drop=True)
+scans["image_id"] = scans.PTID + "_" + scans.scan_date.dt.strftime("%Y-%m-%d")
+scans["image_path"] = scans.image_id.map(adni_images)
+if scans.image_path.isna().any():
+    raise ValueError(f"ADNI MRI paths missing: {scans.image_path.isna().sum()}")
 say(f"{scans.PTID.nunique()} subjects, {len(scans)} MRI visits")
 
 # --- clinical scores
@@ -281,6 +292,9 @@ say("\n" + "=" * 70, "\nOASIS-2\n" + "=" * 70)
 o = pd.read_csv(D / "manifest_oasis2.csv")
 o["scan_date"] = pd.Timestamp("2000-01-01") + pd.to_timedelta(o["MR Delay"], unit="D")
 o = o.rename(columns={"Subject ID": "subject_id", "MRI ID": "session_id", "subset_path": "image_path"})
+o["image_path"] = o.session_id.map(oasis_images)
+if o.image_path.isna().any():
+    raise ValueError(f"OASIS-2 MRI paths missing: {o.image_path.isna().sum()}")
 o["dem_age"] = o.Age; o["dem_sex_female"] = (o["M/F"] == "F").astype(float)
 o["dem_educ"] = o.EDUC; o["dem_ses"] = o.SES
 o["cli_mmse"] = o.MMSE; o["cli_cdr"] = o.CDR
